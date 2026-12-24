@@ -7,7 +7,7 @@ import json, os, sqlite3, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "collector"))
-import collect, packets  # noqa: E402
+import collect, external, packets  # noqa: E402
 
 U = "https://example.org/"
 
@@ -18,6 +18,7 @@ def make_db(path):
     db = sqlite3.connect(path)
     db.executescript(collect.SCHEMA)
     db.executescript(packets.SCHEMA)
+    db.executescript(external.SCHEMA)
 
     for k, v in (("year", "2026"), ("last_updated", "2026-11-14T00:00:00Z"), ("source", "https://example.org"),
                  ("bodies", json.dumps(["Common Council", "Finance & Personnel Committee"])), ("api", "x"), ("fetch_errors", "0")):
@@ -103,6 +104,13 @@ def make_db(path):
     card(50, "2026-03", "DELL", 3000.0)            # identical card charges, under the large-charge line
 
     db.execute("INSERT INTO packet_checks VALUES (50,'payments',1.0,1.0,1,?)", (U + "bills2026-03.pdf",))
+    for src, typ, url, title, pub in (
+            ("city-news", "city_listing", U + "news/paving", "Council approves Acme Paving street resurfacing contract", "2026-03-13"),
+            ("city-news", "city_listing", U + "news/plaza", "Council approves downtown plaza redesign", "2026-03-14"),
+            ("police-news", "city_listing", U + "news/theft", "Police seek information in theft", "2026-03-13"),
+            ("wxow", "news_rss", U + "wxow/plaza", "Council approves downtown plaza redesign", "2026-03-14")):
+        db.execute("INSERT INTO external_posts (source, source_type, url, title, published_at, fetched_at, text, content_hash) VALUES (?,?,?,?,?,?,'','h')",
+                   (src, typ, url, title, pub, "2026-03-15T00:00:00Z"))
     db.execute("INSERT INTO packet_checks VALUES (51,'payments',100.0,90.0,0,?)", (U + "bills2026-04.pdf",))
     db.commit()
     db.close()
