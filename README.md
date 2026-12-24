@@ -36,6 +36,14 @@ Steps on their own:
 - **Budget reader** (`collector/budget.py`). Reads the operating budget and revenue
   summary tables from the budget document attached to the year's Budget item, and
   checks that the rows add up to the printed totals.
+- **External sources** (`collector/external.py`). Headline links from the city News,
+  Police News and Fire pages, La Crosse items from the WXOW RSS feed (headlines
+  only), and hand-copied posts from `facebook_import.json` (copy
+  `facebook_import.example.json`; Facebook has no public API for these pages).
+  Rows go to `external_posts`, each with its source URL. The city site often
+  returns 403 to automated requests, so a blocked source is recorded in
+  `external_meta` and the build continues. Cross-source comparisons are not
+  built yet.
 - **Two years.** `run.sh` builds the current year at `site/` and the previous year as
   an archive at `site/<year>/`, each from its own database (`COUNCIL_DB`, `SITE_OUT`).
   A bills document that does not add up to its printed total is left off the payments

@@ -15,6 +15,9 @@ COUNCIL_DB="$PREVDB" python3 collector/budget.py
 python3 collector/collect.py --year "$YEAR" --refresh-days 45
 python3 collector/packets.py
 python3 collector/budget.py
+# External sources (city/police/fire listings, WXOW RSS, manual Facebook import).
+# Best-effort: exits 0 even when a source blocks the request.
+python3 collector/external.py
 python3 -m unittest discover tests
 
 # Current year at site/, previous year as an archive at site/<year>/
