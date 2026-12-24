@@ -115,7 +115,7 @@ class FlagsOnFixture(unittest.TestCase):
     def test_every_rule_is_published_even_with_no_results(self):
         self.assertEqual([r["id"] for r in self.rf["rules"]], [
             "contract-overrun", "duplicate-lines", "card-large-charge", "bidding-language",
-            "large-no-roll-call", "documentation-gap", "abstentions"])
+            "large-no-roll-call", "documentation-gap", "abstentions", "announcement-no-record", "decision-no-announcement"])
         for r in self.rf["rules"]:
             for field in ("title", "checks", "why", "innocent", "threshold", "records"):
                 self.assertTrue(r[field], (r["id"], field))
@@ -132,6 +132,16 @@ class FlagsOnFixture(unittest.TestCase):
         self.assertFalse(any(f.rule == "documentation-gap" for f, _, _ in review_flags.member_involvement(self.rf, 2)))
 
     # ---------------------------------------------------------------- pages
+    def test_announcement_no_record(self):
+        keys = [f.key for f in self.by_rule("announcement-no-record")]
+        # plaza announcement matches no item; paving announcement matches 26-0001; theft post has no council trigger; wxow is not an official source
+        self.assertEqual(keys, ["announcement-no-record:2"])
+
+    def test_decision_no_announcement(self):
+        keys = [f.key for f in self.by_rule("decision-no-announcement")]
+        # 26-0003 ($5M water bonds) has no announcement; 26-0001 has the paving headline; 26-0004 amends an earlier resolution
+        self.assertEqual(keys, ["decision-no-announcement:26-0003"])
+
     def test_site_builds_with_flag_pages(self):
         self.site.build()
         out = build.OUT

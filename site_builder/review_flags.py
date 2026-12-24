@@ -156,6 +156,27 @@ def rules(cfg):
              innocent="Abstaining is often the right thing to do and is not a mark against the member. It is listed so residents can see the pattern and ask why.",
              threshold="No threshold. Every recorded abstention is listed.",
              records="Legistar roll-call votes"),
+        dict(id="announcement-no-record", short="Announcement, no matching council record",
+             title="A city announcement about a council decision with no matching council item nearby",
+             checks="Looks at dated announcements from the city's own pages (city news, police news, fire, and hand-copied "
+                    "Facebook posts) that mention the council, the mayor, an ordinance, a resolution or a vote. For each, it "
+                    "searches council item titles within 21 days before or after the announcement for at least two distinctive "
+                    "shared words. Announcements with no such match are listed.",
+             why="A decision announced but not traceable to a council item leaves readers unable to check what was actually voted on.",
+             innocent="The announcement may describe a staff-level or department decision that never needed a council vote, a meeting "
+                      "in a different year, or wording that shares too few words with the item title for this simple word match.",
+             threshold="Any dated official announcement mentioning a council decision, with no council item within 21 days sharing at least two distinctive words.",
+             records="external_posts (city, police, fire, Facebook import) and Legistar item titles"),
+        dict(id="decision-no-announcement", short="Large decision, no announcement",
+             title="A large approved item with no announcement found in the following month",
+             checks="For each council-approved item stating an amount at or above the threshold, it searches every collected "
+                    "announcement and news headline dated in the 30 days after the approval for at least two distinctive "
+                    "shared words with the item title.",
+             why="Large decisions that are never announced leave residents to find out from the minutes alone.",
+             innocent="The decision may have been announced in a channel this site does not collect (a newsletter, a council "
+                      "packet, a local paper other than WXOW), or the announcement may use different words.",
+             threshold=f"Title amount of {money(cfg['consent_min_amount'])} or more, approved, and not an amendment of an earlier resolution.",
+             records="Legistar approved actions and external_posts"),
     ]
 
 
@@ -376,12 +397,93 @@ def records_check(site):
     return dict(zero_contract=zero, bad_checks=[dict(r) for r in bad])
 
 
+
+# ------------------------------------------------------------------ cross-source (external_posts)
+_STOP = set("the and for with from that this city council mayor resolution approving approved approval "
+            "adopted ordinance councilmember common during about between through under over more than into "
+            "will would shall should could other their them then when where which while".split())
+_OFFICIAL_SOURCES = {"city-news", "police-news", "fire"}
+_ANNOUNCE_TRIGGER = re.compile(r"\b(council|mayor|ordinance|resolution|adopted|approved|budget|vote)\w*\b", re.I)
+
+
+def _words(text):
+    return {w for w in re.findall(r"[A-Za-z]{4,}", text or "") if w.lower() not in _STOP}
+
+
+def _date(s):
+    try:
+        return dt.date.fromisoformat((s or "")[:10])
+    except ValueError:
+        return None
+
+
+def external_posts(site):
+    """Rows from collector/external.py, or [] when the table was never collected
+    (archive years, or a build before the external collector first ran)."""
+    if not site.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='external_posts'"):
+        return []
+    return [dict(r) for r in site.q("SELECT * FROM external_posts ORDER BY published_at, id")]
+
+
+def announcement_no_record(site, cfg):
+    posts, out = external_posts(site), []
+    for post in posts:
+        if post["source"] not in _OFFICIAL_SOURCES and not post["source"].startswith("facebook-"):
+            continue
+        text = post["title"] + " " + (post["text"] or "")
+        if not _ANNOUNCE_TRIGGER.search(text):
+            continue
+        d = _date(post["published_at"])
+        if d is None:
+            continue
+        shared = _words(text)
+        found = False
+        for a in site.council:
+            ad = _date(a["date"])
+            if ad and abs((ad - d).days) <= 21 and len(shared & items_words(site, a["item_id"])) >= 2:
+                found = True; break
+        if not found:
+            out.append(Flag("announcement-no-record", f"announcement-no-record:{post['id']}",
+                            post["title"] or "(untitled announcement)",
+                            [f"Posted by {post['source']} on {_nice(post['published_at'][:10])}.",
+                             "No council item acted on within 21 days shares at least two distinctive words with this announcement."],
+                            links=[(post["source"], post["url"])] if post["url"] else ()))
+    return out
+
+
+def items_words(site, item_id):
+    it = site.items.get(item_id)
+    return _words(it["title"] + " " + (it["name"] or "")) if it else set()
+
+
+def decision_no_announcement(site, cfg):
+    posts = [(p, _date(p["published_at"]), _words(p["title"] + " " + (p["text"] or "")))
+             for p in external_posts(site)]
+    out = []
+    for item_id, a in site.approved.items():
+        it = site.items[item_id]
+        if (it["amount"] or 0) < cfg["consent_min_amount"] or it["amends_prior"]:
+            continue
+        d = _date(a["date"])
+        if d is None:
+            continue
+        shared = _words(it["title"] + " " + (it["name"] or ""))
+        if not any(pd and 0 <= (pd - d).days <= 30 and len(shared & pw) >= 2 for _, pd, pw in posts):
+            out.append(Flag("decision-no-announcement", f"decision-no-announcement:{it['file_number']}",
+                            f"{it['title']} ({money(it['amount'])})",
+                            [f"Approved {_nice(a['date'])}.",
+                             "No collected announcement or news headline in the following 30 days shares at least two distinctive words with this item."],
+                            links=[("Legistar item", it["source_url"])], item_id=item_id, amount=it["amount"]))
+    return out
+
+
 # ------------------------------------------------------------------ assemble
 def compute(site, config=None):
     cfg = dict(CONFIG, **(config or {}))
     flags = []
     for fn in (contract_overrun, duplicate_lines, card_large_charge, bidding_language,
-               large_no_roll_call, documentation_gap, abstentions):
+               large_no_roll_call, documentation_gap, abstentions,
+               announcement_no_record, decision_no_announcement):
         found = fn(site, cfg)
         found.sort(key=lambda f: (-(f.amount or 0), f.key))
         flags += found

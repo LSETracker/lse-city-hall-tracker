@@ -100,7 +100,7 @@ a,summary,button,select{touch-action:manipulation}ul.plain li{margin:.5em 0}
 
 NAV = [("index.html", "Home"), ("upcoming.html", "This week"), ("meetings.html", "Meetings"), ("issues.html", "Issues"), ("money.html", "Money"),
        ("budget.html", "Budget"), ("payments.html", "Who gets paid"), ("members.html", "Council & Mayor"),
-       ("compare.html", "Compare votes"), ("flags.html", "Review flags"), ("about.html", "About")]
+       ("compare.html", "Compare votes"), ("flags.html", "Review flags"), ("external.html", "Announcements"), ("about.html", "About")]
 # Links to other years' copies of the site, e.g. SITE_YEAR_LINKS="2025=2025/index.html"
 YEAR_LINKS = [x.split("=", 1) for x in os.environ.get("SITE_YEAR_LINKS", "").split(",") if "=" in x]
 
@@ -233,7 +233,7 @@ Last updated {e(self.updated.replace('T', ' ').replace('Z', ' UTC'))}. Counts, d
         self.responses = review_flags.load_responses(RESPONSES)
         self.home(); self.meetings_pages(); self.item_pages(); self.money_page()
         self.payments_page(); self.upcoming_page(); self.budget_page()
-        self.member_pages(); self.compare_page(); self.flags_page(); self.about_page(); self.export_data(); self.issue_pages(); self.search_index()
+        self.member_pages(); self.compare_page(); self.flags_page(); self.external_page(); self.about_page(); self.export_data(); self.issue_pages(); self.search_index()
 
     def council_meetings(self):
         return sorted((m for m in self.meetings.values() if m["body_id"] == COUNCIL), key=lambda m: m["date"])
@@ -1062,6 +1062,41 @@ h+='<tr><th>Totals for these votes (yes / no)</th>'+M.map(m=>'<th>'+tot[m[0]].Y+
 $('tbl').innerHTML=h}
 ['ty','cat','min','split','kw'].forEach(i=>$(i).addEventListener('input',draw));draw();</script>""")
         self.page("compare.html", "Compare votes", body, "compare.html", script)
+
+
+    # ------------------------------------------------------------ external announcements
+    def external_page(self):
+        labels = {"city-news": "City news", "police-news": "Police news", "fire": "Fire department",
+                  "wxow": "WXOW news"}
+        has = bool(self.q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='external_posts'"))
+        posts = [dict(r) for r in self.q(
+            "SELECT * FROM external_posts ORDER BY published_at DESC, id DESC")] if has else []
+        meta = {r["key"]: r["value"] for r in self.q("SELECT * FROM external_meta")} if has else {}
+        b = ["<h1>City announcements &amp; local news</h1>"
+             "<p class='lede'>Headlines collected from the city's own news, police and fire pages, La Crosse items from "
+             "the WXOW feed, and Facebook posts copied by hand from the official city, mayor, police and fire pages "
+             "(Facebook has no public API for these pages). This page shows the headline and links to the original. "
+             "It is not the city's record of a decision — the council item pages are.</p>"]
+        if not has or not posts:
+            b.append("<p>No external announcements collected yet. The collector runs nightly and records a blocked "
+                     "source instead of failing when the city site refuses automated requests.</p>")
+        else:
+            b.append(f"<p class='meta'>{len(posts)} headlines collected"
+                     + (f"; last run {e(meta.get('last_run', ''))}" if meta.get("last_run") else "") + ".</p>")
+            for source in sorted({p_["source"] for p_ in posts}):
+                label = labels.get(source, source.replace("-", " ").replace("_", " ").title())
+                rows = [p_ for p_ in posts if p_["source"] == source]
+                b.append(f"<h2>{e(label)} ({len(rows)})</h2><ul class='plain'>")
+                for p_ in rows:
+                    when = f" ({nice_date(p_['published_at'])})" if p_["published_at"] else ""
+                    title = p_["title"] or "(untitled)"
+                    link = f"<a href='{e(p_['url'])}'>{e(title)}</a>" if p_["url"] else e(title)
+                    b.append(f"<li>{link}<span class='meta'>{when}</span></li>")
+                b.append("</ul>")
+            b.append("<p class='note'>Cross-checks between these headlines and council votes are published as "
+                     "<a href='flags.html'>review flags</a> (announcement with no matching record; large decision "
+                     "with no announcement). A flag is a place to look, not a finding.</p>")
+        self.page("external.html", "Announcements", "".join(b), "external.html")
 
     def about_page(self):
         n_items = len(self.items)

@@ -42,8 +42,9 @@ Steps on their own:
   `facebook_import.example.json`; Facebook has no public API for these pages).
   Rows go to `external_posts`, each with its source URL. The city site often
   returns 403 to automated requests, so a blocked source is recorded in
-  `external_meta` and the build continues. Cross-source comparisons are not
-  built yet.
+  `external_meta` and the build continues. The headlines are shown on the
+  Announcements page, and two cross-source review flags compare them with council
+  votes (announcement with no matching record; large decision with no announcement).
 - **Two years.** `run.sh` builds the current year at `site/` and the previous year as
   an archive at `site/<year>/`, each from its own database (`COUNCIL_DB`, `SITE_OUT`).
   A bills document that does not add up to its printed total is left off the payments
