@@ -162,6 +162,10 @@ def parse_listing(html, listing_url):
             continue
         if parsed.path.lower().endswith((".pdf", ".zip")):
             continue
+        # Headlines live under /News-articles/<category>/<slug>. Anything else
+        # (nav, footer, department pages) is site chrome, not a headline.
+        if not re.match(r"^/News-articles/.+", parsed.path):
+            continue
         title = re.sub(r"\s+", " ", raw).strip()
         if len(title) < 12 or url in seen:
             continue

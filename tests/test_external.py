@@ -14,6 +14,8 @@ LISTING = "https://www.cityoflacrosse.org/News-articles"
 HTML = """<html><body>
 <a href="/News-articles">News</a>
 <a href="/Home">Home</a>
+<a href="/Your-Government/Departments/Finance/Treasurer">Make a Payment</a>
+<a href="/News-articles">News articles index page</a>
 <a href="https://www.cityoflacrosse.org/News-articles/road-work-on-main-street">
   Road work on Main Street begins Monday, March 3, 2026</a>
 <a href="https://www.cityoflacrosse.org/News-articles/road-work-on-main-street">duplicate</a>
