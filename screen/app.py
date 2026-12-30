@@ -483,13 +483,16 @@ class App:
                               "Output is model-generated - always check the word-for-word text below.</p>"
                               + " ".join(btns) + "</div>")
 
-        text_html = ""
-        if it["staff_summary"] or it["fiscal_impact"] or it["plain_summary"] or model_html:
-            text_html = model_html + ("<h2>Staff report text (word for word)</h2><div class='card'>" +
-                         (f"<h3>Summary</h3><p>{esc(it['staff_summary'])}</p>" if it["staff_summary"] else "") +
-                         (f"<h3>Fiscal impact</h3><p>{esc(it['fiscal_impact'])}</p>" if it["fiscal_impact"] else "") +
-                         (f"<h3>Plain summary <span class='muted'>(model: {esc(it['summary_model'])})</span></h3><p>{esc(it['plain_summary'])}</p>"
-                          if it["plain_summary"] else "") + "</div>")
+        text_html = model_html
+        if it["staff_summary"] or it["fiscal_impact"] or it["plain_summary"]:
+            text_html += ("<h2>Staff report text (word for word)</h2><div class='card'>" +
+                          (f"<h3>Summary</h3><p>{esc(it['staff_summary'])}</p>" if it["staff_summary"] else "") +
+                          (f"<h3>Fiscal impact</h3><p>{esc(it['fiscal_impact'])}</p>" if it["fiscal_impact"] else "") +
+                          (f"<h3>Plain summary <span class='muted'>(model: {esc(it['summary_model'])})</span></h3><p>{esc(it['plain_summary'])}</p>"
+                           if it["plain_summary"] else "") + "</div>")
+        else:
+            text_html += ("<h2>Staff report text (word for word)</h2><div class='card'>"
+                          "<p class='muted'>No staff report text was captured for this item.</p></div>")
 
         body = head + flags_html + acts_html + docs_html + text_html + \
             (f"<p class='muted'>Sponsors: {esc('; '.join(sorted({x['person'] for x in sponsors})))}</p>" if sponsors else "")
