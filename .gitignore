@@ -5,3 +5,5 @@ __pycache__/
 data/council.sqlite
 data/*.sqlite
 data/*.log
+data/console_state-*.json
+console.log

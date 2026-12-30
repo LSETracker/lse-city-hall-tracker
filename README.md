@@ -19,6 +19,25 @@ Steps on their own:
     python3 -m unittest discover tests          # pilot facts as tests
     python3 site_builder/build.py               # writes site/
 
+## Local screening console
+
+A local web app to sort, screen and digest what is happening - separate from the
+published site. It reads the same SQLite database, runs the same review flags, and
+keeps its own baseline and watch list in `data/` (never published).
+
+    python3 screen/app.py                          # open http://127.0.0.1:8000
+    python3 screen/app.py --db data/council-2025.sqlite --port 9000
+
+Pages: `/` (what is happening), `/items` (sortable, filterable), `/item/<id>`
+(actions, votes, documents, flags), `/flags`, `/digest` (plain text), `/watch`,
+and JSON at `/api/items`, `/api/flags`, `/api/digest`. Press "Mark as checked" on
+the dashboard to set the digest baseline. See `screen/README.md`.
+
+Optionally, install [Ollama](https://ollama.com) to add local-model summaries and
+dollar-figure extraction (nothing leaves the machine; the app works without it):
+
+    ollama pull qwen4:latest
+
 ## How it works
 
 - **Data source.** The Legistar Web API works for La Crosse under the client name
