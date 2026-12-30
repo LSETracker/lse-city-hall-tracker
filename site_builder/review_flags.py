@@ -24,6 +24,7 @@ CONFIG = {
     "duplicate_min_amount": 2500.0,     # identical lines are only checked at or above this
     "consent_min_amount": 250000.0,     # title amount at or above this, approved with no recorded vote
     "doc_gap_min_amount": 100000.0,     # title amount at or above this, thin paperwork
+    "card_merchant_rollup": 50000.0,    # year-to-date card total per merchant family at or above this
     "concentration_top_n": 25,
 }
 
@@ -80,6 +81,17 @@ def vendor_key(name):
     return " ".join(toks) or (name or "").upper()
 
 
+def merchant_family(name):
+    """Group card-statement merchant names by their first two significant words.
+
+    Card statements truncate merchant names and often append a transaction code
+    ("CDW GOVT #AJ8TD2Q"), so one merchant appears under many spellings. The first
+    two words are treated as the merchant's identity for grouping.
+    """
+    toks = vendor_key(name).split()
+    return " ".join(toks[:2]) if toks else "(blank)"
+
+
 class Flag:
     """One record that meets one published test.
 
@@ -123,6 +135,18 @@ def rules(cfg):
              why="Cards are meant for small, routine buys. Large single charges are where card policy and bidding rules matter most.",
              innocent="Some cards carry higher limits for travel, conferences, software or fuel, and some departments use cards for planned purchases.",
              threshold=f"Single charges of {money(cfg['card_single_charge'])} or more.",
+             records="Purchasing-card detail in the monthly bills lists"),
+        dict(id="card-merchant-rollup", short="Card spend by merchant",
+             title="Year-to-date purchasing-card total for one merchant at or above the threshold",
+             checks="Adds up all purchasing-card charges for the year, grouped by merchant. Card statements truncate "
+                    "merchant names and append transaction codes, so charges are grouped by the first two words of the "
+                    "printed name (for example, several “CDW GOVT #…” lines count as one merchant).",
+             why="Cards are meant for small, routine buys. A merchant reaching a large annual total on the card, "
+                 "even in medium-sized charges, is where card policy and bidding rules matter most.",
+             innocent="Some cards carry higher limits for travel, conferences, software or fuel, and some departments use "
+                      "cards for planned purchases. The grouping by first two words is approximate: one merchant may appear "
+                      "under several names, and different merchants could share a prefix.",
+             threshold=f"Year-to-date total of {money(cfg['card_merchant_rollup'])} or more per merchant family.",
              records="Purchasing-card detail in the monthly bills lists"),
         dict(id="bidding-language", short="Bidding language",
              title="The city's own wording mentions sole source, waived bids or no competition",
@@ -254,6 +278,38 @@ def card_large_charge(site, cfg):
             [f"Single charge of {money(r['amount'])}", f"Card account code {r['org']}",
              "Merchant name is as printed on the card statement"],
             [(f"Bills list, {_month(r['bills_month'])} (PDF)", r["url"])], amount=r["amount"]))
+    return out
+
+
+def card_merchant_rollup(site, cfg):
+    """Year-to-date total of purchasing-card charges per merchant family.
+
+    Catches a merchant that reaches a large annual card total even when no single
+    charge crosses the large-charge line, or when many medium charges add up.
+    """
+    fam = collections.defaultdict(lambda: dict(t=0.0, n=0, names=collections.Counter(), months=set(), urls=set()))
+    for r in site.q("SELECT merchant, amount, bills_month, source_url FROM pcard"):
+        f = fam[merchant_family(r["merchant"])]
+        f["t"] += r["amount"]
+        f["n"] += 1
+        f["names"][r["merchant"] or "(blank)"] += 1
+        f["months"].add(r["bills_month"])
+        f["urls"].add((r["bills_month"], r["source_url"]))
+    out = []
+    for name, f in sorted(fam.items(), key=lambda kv: (-kv[1]["t"], kv[0])):
+        if f["t"] < cfg["card_merchant_rollup"]:
+            continue
+        months = sorted(f["months"])
+        spellings = ", ".join(n for n, _ in f["names"].most_common(5))
+        out.append(Flag(
+            "card-merchant-rollup", f"card-merchant:{name.lower().replace(' ', '-')}",
+            f"Purchasing card: {money(f['t'])} to {name} across {f['n']} charges this year",
+            [f"Total of {money(f['t'])} across {f['n']} charges in {len(months)} months",
+             "Printed as: " + spellings,
+             "Grouped by the first two words of the merchant name as printed on the card statement. "
+             "One merchant may appear under several truncated names; different merchants could share a prefix."],
+            [(f"Bills list, {_month(m)} (PDF)", u) for m, u in sorted(f["urls"])[:5]],
+            amount=f["t"]))
     return out
 
 
@@ -481,7 +537,7 @@ def decision_no_announcement(site, cfg):
 def compute(site, config=None):
     cfg = dict(CONFIG, **(config or {}))
     flags = []
-    for fn in (contract_overrun, duplicate_lines, card_large_charge, bidding_language,
+    for fn in (contract_overrun, duplicate_lines, card_large_charge, card_merchant_rollup, bidding_language,
                large_no_roll_call, documentation_gap, abstentions,
                announcement_no_record, decision_no_announcement):
         found = fn(site, cfg)

@@ -62,8 +62,22 @@ class FlagsOnFixture(unittest.TestCase):
 
     def test_card_large_charge(self):
         fl = self.by_rule("card-large-charge")
+        # HOME DEPOT ($6,200) and the two CDW charges ($20,000, $35,000) are each at/above the line.
+        self.assertEqual(len(fl), 3)
+        self.assertTrue(any("HOME DEPOT" in f.headline for f in fl))
+        self.assertTrue(any("CDW GOVT" in f.headline for f in fl))
+
+    def test_card_merchant_rollup(self):
+        fl = self.by_rule("card-merchant-rollup")
+        # The two truncated CDW names group into one family totaling $55,000 (>= $50,000).
         self.assertEqual(len(fl), 1)
-        self.assertIn("HOME DEPOT", fl[0].headline)
+        f = fl[0]
+        self.assertIn("CDW GOVT", f.headline)
+        self.assertAlmostEqual(f.amount, 55000.0)
+        self.assertEqual(f.key, "card-merchant:cdw-govt")
+        # HOME DEPOT ($6,200) and DELL ($6,000) stay under the rollup threshold.
+        self.assertNotIn("HOME DEPOT", f.headline)
+        self.assertNotIn("DELL", f.headline)
 
     def test_bidding_language_quotes_the_citys_words(self):
         fl = self.by_rule("bidding-language")
@@ -114,7 +128,7 @@ class FlagsOnFixture(unittest.TestCase):
 
     def test_every_rule_is_published_even_with_no_results(self):
         self.assertEqual([r["id"] for r in self.rf["rules"]], [
-            "contract-overrun", "duplicate-lines", "card-large-charge", "bidding-language",
+            "contract-overrun", "duplicate-lines", "card-large-charge", "card-merchant-rollup", "bidding-language",
             "large-no-roll-call", "documentation-gap", "abstentions", "announcement-no-record", "decision-no-announcement"])
         for r in self.rf["rules"]:
             for field in ("title", "checks", "why", "innocent", "threshold", "records"):

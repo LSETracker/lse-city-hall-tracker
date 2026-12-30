@@ -102,6 +102,8 @@ def make_db(path):
     card(50, "2026-03", "AMAZON", 300.0)
     card(50, "2026-03", "DELL", 3000.0)
     card(50, "2026-03", "DELL", 3000.0)            # identical card charges, under the large-charge line
+    card(50, "2026-03", "CDW GOVT #AAA111", 20000.0)   # truncated card-statement names, same family
+    card(51, "2026-04", "CDW GOVT #BBB222", 35000.0)   # 55,000 total: flagged by the rollup
 
     db.execute("INSERT INTO packet_checks VALUES (50,'payments',1.0,1.0,1,?)", (U + "bills2026-03.pdf",))
     for src, typ, url, title, pub in (
